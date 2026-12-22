@@ -1,0 +1,97 @@
+services:
+  backend:
+    env_file:
+      - .env
+
+    build: .
+
+    command: bash -c "python manage.py migrate && python manage.py collectstatic -c --no-input && python manage.py runserver 0.0.0.0:8000"
+
+
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    volumes:
+      - django_static:/habits/static/
+
+
+
+
+  db:
+    image: postgres:16
+
+    environment:
+
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "${PORT}:5432"
+
+    healthcheck:
+      test: pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+
+  redis:
+    image: redis:8.2.1
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: redis-cli ping
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  web:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_started
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf
+      - django_static:/usr/share/nginx/html/static/
+
+  celery:
+    build: .
+    tty: true
+    command: celery -A config worker -l INFO
+    volumes:
+      - .:/habits
+    env_file:
+      - .env
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+
+  celery-beat:
+    build: .
+    tty: true
+    command: celery -A config beat -l INFO
+    volumes:
+      - .:/habits
+    env_file:
+      - .env
+    depends_on:
+      redis:
+        condition: service_healthy
+      db:
+        condition: service_healthy
+
+
+volumes:
+  postgres_data:
+  django_static:

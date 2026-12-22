@@ -1,0 +1,9 @@
+**
+
+!config
+!static
+!users
+!habits
+!manage.py
+!poetry.lock
+!pyproject.toml
